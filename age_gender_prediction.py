@@ -104,9 +104,12 @@ def get_model():
     optimizer = torch.optim.Adam(full_model.parameters(), lr=1e-4)
     return full_model, loss_functions, optimizer
 
-def train_batch(data, model, optimizer, criteria):
+def train_batch(data, model, device, optimizer, criteria):
     model.train()
     ims, age, gender = data
+    ims = ims.to(device)
+    age = age.to(device)
+    gender = gender.to(device)
     optimizer.zero_grad()
     pred_gender, pred_age = model(ims)
     gender_criterion, age_criterion = criteria
@@ -117,9 +120,12 @@ def train_batch(data, model, optimizer, criteria):
     optimizer.step()
     return total_loss
 
-def validate_batch(data, model, criteria):
+def validate_batch(data, model, device, criteria):
     model.eval()
     ims, age, gender = data
+    ims = ims.to(device)
+    age = age.to(device)
+    gender = gender.to(device)
     with torch.no_grad():
       pred_gender, pred_age = model(ims)
     gender_criterion, age_criterion = criteria
@@ -133,8 +139,8 @@ def validate_batch(data, model, criteria):
 
 
 if __name__ == '__main__':
-    trn_df = pd.read_csv('datasets/FairFace/fairface-labels-train.csv')
-    val_df = pd.read_csv('datasets/FairFace/fairface-labels-val.csv')
+    trn_df = pd.read_csv('datasets/FairFace/fairface-labels-age-int-train.csv')
+    val_df = pd.read_csv('datasets/FairFace/fairface-labels-age-int-val.csv')
     print(trn_df.head())
     print(val_df.head())
 
@@ -143,6 +149,7 @@ if __name__ == '__main__':
     val = GenderAgeClass(val_df, img_path)
 
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    print(f"device: {device}")
 
     train_loader = DataLoader(trn, batch_size=32, shuffle=True, drop_last=True, collate_fn=trn.collate_fn)
     test_loader = DataLoader(val, batch_size=32, collate_fn=val.collate_fn)
@@ -150,9 +157,11 @@ if __name__ == '__main__':
     print(a.shape, b.shape, c.shape)
 
     model, loss_functions, optimizer = get_model()
-    summary(model, input_size=(3, 224, 224), device=None)
+    model = model.to(device)
+    summary(model, input_size=(3, 224, 224), device=device)
 
     model, criteria, optimizer = get_model()
+    model = model.to(device)
     val_gender_accuracies = []
     val_age_maes = []
     train_losses = []
@@ -168,13 +177,13 @@ if __name__ == '__main__':
         _n = len(train_loader)
         for ix, data in enumerate(train_loader):
             # if ix == 100: break
-            loss = train_batch(data, model, optimizer, criteria)
+            loss = train_batch(data, model, device, optimizer, criteria)
             epoch_train_loss += loss.item()
             print(f"Epoch {epoch + 1}/{n_epochs} - Batch {ix + 1}/{_n} - Train Loss: {loss.item():.4f}")
 
         for ix, data in enumerate(test_loader):
             # if ix == 10: break
-            loss, gender_acc, age_mae = validate_batch(data, model, criteria)
+            loss, gender_acc, age_mae = validate_batch(data, model, device, criteria)
             epoch_test_loss += loss.item()
             val_age_mae += age_mae
             val_gender_acc += gender_acc
@@ -222,6 +231,6 @@ if __name__ == '__main__':
           int(pred_age[0][0] * 80))
 
 
-
+    torch.save(model.state_dict(), 'output/age_gender_model.pth')
 
 
